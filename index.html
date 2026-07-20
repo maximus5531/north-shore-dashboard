@@ -122,6 +122,13 @@
       line-height: 1.3;
     }
     
+    .event-when {
+      font-size: 0.875rem;
+      color: #4a7c59;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+    }
+    
     .event-description {
       font-size: 0.875rem;
       color: #4b5563;
@@ -199,12 +206,18 @@
   </main>
 
   <script>
-    // RSS feeds to pull from
     const feeds = [
+      // Amesbury
       { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=76&CID=All-0', label: 'Amesbury News', tag: 'news' },
       { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=58&CID=All-0', label: 'Amesbury Calendar', tag: 'calendar' },
       { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=65&CID=All-0', label: 'Amesbury Alerts', tag: 'alert' },
-      { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=63&CID=All-0', label: 'Amesbury Blog', tag: 'blog' }
+      { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=63&CID=All-0', label: 'Amesbury Blog', tag: 'blog' },
+      // Newburyport (try common CivicPlus ModIDs - some may not exist)
+      { url: 'https://www.cityofnewburyport.com/rss.aspx', label: 'Newburyport News', tag: 'news' },
+      // Salisbury (try town website RSS)
+      { url: 'https://www.salisburyma.gov/rss.aspx', label: 'Salisbury News', tag: 'news' },
+      // Regional news
+      { url: 'https://www.newburyportnews.com/search/?f=rss&t=article&l=25&s=start_time&sd=desc', label: 'Daily News', tag: 'news' }
     ];
 
     async function loadFeed(feed) {
@@ -212,36 +225,64 @@
       try {
         const response = await fetch(proxy + encodeURIComponent(feed.url));
         const data = await response.json();
-        if (data.status !== 'ok') return [];
-        return data.items.map(item => ({
-          title: item.title,
-          description: item.description ? item.description.replace(/<[^>]*>/g, '').substring(0, 200) : '',
-          date: new Date(item.pubDate),
-          link: item.link,
-          source: feed.label,
-          tag: feed.tag
-        }));
+        if (data.status !== 'ok' || !data.items) return [];
+        return data.items.map(item => {
+          const cleanDescription = item.description ? item.description.replace(/<[^>]*>/g, '').trim() : '';
+          const eventDate = extractEventDate(cleanDescription);
+          return {
+            title: item.title || 'Untitled',
+            description: cleanDescription.substring(0, 200),
+            date: item.pubDate ? new Date(item.pubDate) : null,
+            eventDate: eventDate,
+            link: item.link || '#',
+            source: feed.label,
+            tag: feed.tag
+          };
+        });
       } catch (err) {
         console.error(`Failed to load ${feed.label}:`, err);
         return [];
       }
     }
 
-    function formatDate(date) {
-      if (isNaN(date)) return '';
-      const options = { month: 'short', day: 'numeric' };
-      return date.toLocaleDateString('en-US', options);
+    function extractEventDate(description) {
+      const dateMatch = description.match(/Event date:\s*([A-Za-z]+ \d+,\s*\d{4})/i);
+      const timeMatch = description.match(/Event Time:\s*(\d+:\d+\s*[APap][Mm])/i);
+      if (dateMatch) {
+        const dateStr = dateMatch[1] + (timeMatch ? ` ${timeMatch[1]}` : '');
+        const parsed = new Date(dateStr);
+        if (!isNaN(parsed)) return parsed;
+      }
+      return null;
+    }
+
+    function formatEventDateTime(date) {
+      if (!date || isNaN(date)) return '';
+      const dateOptions = { weekday: 'short', month: 'short', day: 'numeric' };
+      const timeOptions = { hour: 'numeric', minute: '2-digit' };
+      return `${date.toLocaleDateString('en-US', dateOptions)} at ${date.toLocaleTimeString('en-US', timeOptions)}`;
     }
 
     function timeAgo(date) {
+      if (!date || isNaN(date)) return '';
       const now = new Date();
       const diff = now - date;
+      if (diff < 0) return 'Coming up';
       const days = Math.floor(diff / (1000 * 60 * 60 * 24));
       if (days === 0) return 'Today';
       if (days === 1) return 'Yesterday';
       if (days < 7) return `${days} days ago`;
       if (days < 30) return `${Math.floor(days / 7)}w ago`;
-      return formatDate(date);
+      const months = Math.floor(days / 30);
+      if (months < 12) return `${months}mo ago`;
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
+    function cleanDescription(desc, eventDate) {
+      // Strip out the "Event date:... Event Time:... Location:..." metadata since we display it separately
+      let cleaned = desc.replace(/Event date:\s*[A-Za-z]+ \d+,\s*\d{4}\s*Event Time:\s*[\d:APMapm\s-]+/i, '');
+      cleaned = cleaned.replace(/^Location:\s*[^\.]*\.?\s*/i, '');
+      return cleaned.trim().substring(0, 180);
     }
 
     async function loadAll() {
@@ -251,8 +292,15 @@
         const results = await Promise.all(feeds.map(loadFeed));
         const allItems = results.flat();
         
-        // Sort by date, newest first
-        allItems.sort((a, b) => b.date - a.date);
+        // Sort: items with eventDate come first (sorted by event date ascending),
+        // then everything else by publish date descending
+        allItems.sort((a, b) => {
+          if (a.eventDate && b.eventDate) return a.eventDate - b.eventDate;
+          if (a.eventDate && !b.eventDate) return -1;
+          if (!a.eventDate && b.eventDate) return 1;
+          if (a.date && b.date) return b.date - a.date;
+          return 0;
+        });
         
         if (allItems.length === 0) {
           contentEl.innerHTML = '<div class="error">No events loaded. Feeds may be unavailable or blocked.</div>';
@@ -266,16 +314,22 @@
             <span class="count">${allItems.length} items</span>
           </div>
           <div class="events">
-            ${allItems.map(item => `
-              <a class="event-card" href="${item.link}" target="_blank" rel="noopener">
-                <div class="event-title">${item.title}</div>
-                ${item.description ? `<div class="event-description">${item.description}</div>` : ''}
-                <div class="event-meta">
-                  <span class="tag tag-${item.tag}">${item.source}</span>
-                  <span>${timeAgo(item.date)}</span>
-                </div>
-              </a>
-            `).join('')}
+            ${allItems.map(item => {
+              const whenLine = item.eventDate ? formatEventDateTime(item.eventDate) : '';
+              const desc = cleanDescription(item.description, item.eventDate);
+              const timeLabel = item.eventDate ? '' : timeAgo(item.date);
+              return `
+                <a class="event-card" href="${item.link}" target="_blank" rel="noopener">
+                  <div class="event-title">${item.title}</div>
+                  ${whenLine ? `<div class="event-when">📅 ${whenLine}</div>` : ''}
+                  ${desc ? `<div class="event-description">${desc}</div>` : ''}
+                  <div class="event-meta">
+                    <span class="tag tag-${item.tag}">${item.source}</span>
+                    ${timeLabel ? `<span>${timeLabel}</span>` : ''}
+                  </div>
+                </a>
+              `;
+            }).join('')}
           </div>
         `;
       } catch (err) {
