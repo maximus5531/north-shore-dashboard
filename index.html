@@ -161,6 +161,7 @@
     .tag-alert { background: #fee2e2; color: #991b1b; }
     .tag-calendar { background: #dcfce7; color: #166534; }
     .tag-blog { background: #fef3c7; color: #854d0e; }
+    .tag-library { background: #f3e8ff; color: #6b21a8; }
     
     .loading {
       background: white;
@@ -207,17 +208,16 @@
 
   <script>
     const feeds = [
-      // Amesbury
+      // Amesbury town
       { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=76&CID=All-0', label: 'Amesbury News', tag: 'news' },
       { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=58&CID=All-0', label: 'Amesbury Calendar', tag: 'calendar' },
       { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=65&CID=All-0', label: 'Amesbury Alerts', tag: 'alert' },
       { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=63&CID=All-0', label: 'Amesbury Blog', tag: 'blog' },
-      // Newburyport (try common CivicPlus ModIDs - some may not exist)
-      { url: 'https://www.cityofnewburyport.com/rss.aspx', label: 'Newburyport News', tag: 'news' },
-      // Salisbury (try town website RSS)
-      { url: 'https://www.salisburyma.gov/rss.aspx', label: 'Salisbury News', tag: 'news' },
-      // Regional news
-      { url: 'https://www.newburyportnews.com/search/?f=rss&t=article&l=25&s=start_time&sd=desc', label: 'Daily News', tag: 'news' }
+      // Amesbury Library
+      { url: 'https://www.amesburylibrary.org/RSSFeed.aspx?ModID=76&CID=All-0', label: 'Amesbury Library News', tag: 'library' },
+      { url: 'https://www.amesburylibrary.org/RSSFeed.aspx?ModID=58&CID=All-0', label: 'Amesbury Library Calendar', tag: 'library' },
+      { url: 'https://www.amesburylibrary.org/RSSFeed.aspx?ModID=65&CID=All-0', label: 'Amesbury Library Alerts', tag: 'library' },
+      { url: 'https://www.amesburylibrary.org/RSSFeed.aspx?ModID=63&CID=All-0', label: 'Amesbury Library Blog', tag: 'library' }
     ];
 
     async function loadFeed(feed) {
@@ -278,8 +278,7 @@
       return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     }
 
-    function cleanDescription(desc, eventDate) {
-      // Strip out the "Event date:... Event Time:... Location:..." metadata since we display it separately
+    function cleanDescription(desc) {
       let cleaned = desc.replace(/Event date:\s*[A-Za-z]+ \d+,\s*\d{4}\s*Event Time:\s*[\d:APMapm\s-]+/i, '');
       cleaned = cleaned.replace(/^Location:\s*[^\.]*\.?\s*/i, '');
       return cleaned.trim().substring(0, 180);
@@ -292,8 +291,6 @@
         const results = await Promise.all(feeds.map(loadFeed));
         const allItems = results.flat();
         
-        // Sort: items with eventDate come first (sorted by event date ascending),
-        // then everything else by publish date descending
         allItems.sort((a, b) => {
           if (a.eventDate && b.eventDate) return a.eventDate - b.eventDate;
           if (a.eventDate && !b.eventDate) return -1;
@@ -316,7 +313,7 @@
           <div class="events">
             ${allItems.map(item => {
               const whenLine = item.eventDate ? formatEventDateTime(item.eventDate) : '';
-              const desc = cleanDescription(item.description, item.eventDate);
+              const desc = cleanDescription(item.description);
               const timeLabel = item.eventDate ? '' : timeAgo(item.date);
               return `
                 <a class="event-card" href="${item.link}" target="_blank" rel="noopener">
