@@ -73,24 +73,16 @@
       font-size: 1rem;
     }
     
-    .section-header {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      margin-bottom: 1rem;
-      margin-top: 2rem;
-    }
-    
-    .section-header h2 {
-      font-size: 1.25rem;
+    .day-header {
+      font-size: 1rem;
       font-weight: 700;
-      color: #1a1a1a;
+      color: #4a7c59;
+      margin: 1.5rem 0 0.75rem 0;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid #e5e7eb;
     }
     
-    .section-header .count {
-      color: #6b7280;
-      font-size: 0.875rem;
-    }
+    .day-header:first-child { margin-top: 0; }
     
     .events {
       display: grid;
@@ -114,19 +106,21 @@
       box-shadow: 0 4px 12px rgba(0,0,0,0.05);
     }
     
+    .event-time {
+      font-size: 0.75rem;
+      color: #4a7c59;
+      font-weight: 600;
+      margin-bottom: 0.25rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    
     .event-title {
       font-size: 1rem;
       font-weight: 600;
       color: #1a1a1a;
       margin-bottom: 0.5rem;
       line-height: 1.3;
-    }
-    
-    .event-when {
-      font-size: 0.875rem;
-      color: #4a7c59;
-      font-weight: 600;
-      margin-bottom: 0.5rem;
     }
     
     .event-description {
@@ -157,18 +151,27 @@
       color: #374151;
     }
     
-    .tag-news { background: #dbeafe; color: #1e40af; }
-    .tag-alert { background: #fee2e2; color: #991b1b; }
     .tag-calendar { background: #dcfce7; color: #166534; }
-    .tag-blog { background: #fef3c7; color: #854d0e; }
     .tag-library { background: #f3e8ff; color: #6b21a8; }
     
-    .loading {
+    .loading, .empty-state {
       background: white;
-      padding: 2rem;
       border-radius: 12px;
+      padding: 2rem;
       text-align: center;
       color: #6b7280;
+    }
+    
+    .empty-state h3 {
+      color: #374151;
+      margin-bottom: 0.5rem;
+      font-size: 1rem;
+    }
+    
+    .stats {
+      color: #6b7280;
+      font-size: 0.875rem;
+      margin-bottom: 1rem;
     }
     
     .error {
@@ -199,7 +202,7 @@
 
   <main>
     <section class="hero">
-      <h1>Local happenings</h1>
+      <h1>Upcoming events</h1>
       <p class="subtitle">Amesbury · Newburyport · Salisbury</p>
     </section>
 
@@ -208,17 +211,27 @@
 
   <script>
     const feeds = [
-      // Amesbury town
-      { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=76&CID=All-0', label: 'Amesbury News', tag: 'news' },
-      { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=58&CID=All-0', label: 'Amesbury Calendar', tag: 'calendar' },
-      { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=65&CID=All-0', label: 'Amesbury Alerts', tag: 'alert' },
-      { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=63&CID=All-0', label: 'Amesbury Blog', tag: 'blog' },
-      // Amesbury Library
-      { url: 'https://www.amesburylibrary.org/RSSFeed.aspx?ModID=76&CID=All-0', label: 'Amesbury Library News', tag: 'library' },
-      { url: 'https://www.amesburylibrary.org/RSSFeed.aspx?ModID=58&CID=All-0', label: 'Amesbury Library Calendar', tag: 'library' },
-      { url: 'https://www.amesburylibrary.org/RSSFeed.aspx?ModID=65&CID=All-0', label: 'Amesbury Library Alerts', tag: 'library' },
-      { url: 'https://www.amesburylibrary.org/RSSFeed.aspx?ModID=63&CID=All-0', label: 'Amesbury Library Blog', tag: 'library' }
+      // Calendar feeds only — the ones with actual dated events
+      { url: 'https://www.amesburyma.gov/RSSFeed.aspx?ModID=58&CID=All-0', label: 'Amesbury', tag: 'calendar' },
+      { url: 'https://www.amesburylibrary.org/RSSFeed.aspx?ModID=58&CID=All-0', label: 'Amesbury Library', tag: 'library' }
     ];
+
+    const filterKeywords = [
+      'committee meeting', 'board of trustees', 'city council', 'town council',
+      'select board', 'planning board', 'zoning board', 'board of health',
+      'board of appeals', 'board of assessors', 'conservation commission',
+      'historic district commission', 'housing authority', 'school committee',
+      'finance committee', 'community preservation committee',
+      'design review committee', 'sub-committee', 'public hearing',
+      'budget hearing', 'special meeting', 'town meeting', 'workshop meeting',
+      'strategy meeting', 'ad-hoc', 'ad hoc', 'authorities meeting',
+      'trustees', 'commission meeting'
+    ];
+
+    function isGovernmentContent(title, description) {
+      const combined = (title + ' ' + description).toLowerCase();
+      return filterKeywords.some(keyword => combined.includes(keyword));
+    }
 
     async function loadFeed(feed) {
       const proxy = 'https://api.rss2json.com/v1/api.json?rss_url=';
@@ -231,8 +244,7 @@
           const eventDate = extractEventDate(cleanDescription);
           return {
             title: item.title || 'Untitled',
-            description: cleanDescription.substring(0, 200),
-            date: item.pubDate ? new Date(item.pubDate) : null,
+            description: cleanDescription,
             eventDate: eventDate,
             link: item.link || '#',
             source: feed.label,
@@ -256,26 +268,23 @@
       return null;
     }
 
-    function formatEventDateTime(date) {
-      if (!date || isNaN(date)) return '';
-      const dateOptions = { weekday: 'short', month: 'short', day: 'numeric' };
-      const timeOptions = { hour: 'numeric', minute: '2-digit' };
-      return `${date.toLocaleDateString('en-US', dateOptions)} at ${date.toLocaleTimeString('en-US', timeOptions)}`;
+    function dayGroupLabel(date) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const eventDay = new Date(date);
+      eventDay.setHours(0, 0, 0, 0);
+      const diffDays = Math.floor((eventDay - today) / (1000 * 60 * 60 * 24));
+      
+      if (diffDays === 0) return 'Today';
+      if (diffDays === 1) return 'Tomorrow';
+      if (diffDays > 1 && diffDays < 7) {
+        return date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+      }
+      return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
     }
 
-    function timeAgo(date) {
-      if (!date || isNaN(date)) return '';
-      const now = new Date();
-      const diff = now - date;
-      if (diff < 0) return 'Coming up';
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      if (days === 0) return 'Today';
-      if (days === 1) return 'Yesterday';
-      if (days < 7) return `${days} days ago`;
-      if (days < 30) return `${Math.floor(days / 7)}w ago`;
-      const months = Math.floor(days / 30);
-      if (months < 12) return `${months}mo ago`;
-      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    function formatTime(date) {
+      return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     }
 
     function cleanDescription(desc) {
@@ -291,43 +300,56 @@
         const results = await Promise.all(feeds.map(loadFeed));
         const allItems = results.flat();
         
-        allItems.sort((a, b) => {
-          if (a.eventDate && b.eventDate) return a.eventDate - b.eventDate;
-          if (a.eventDate && !b.eventDate) return -1;
-          if (!a.eventDate && b.eventDate) return 1;
-          if (a.date && b.date) return b.date - a.date;
-          return 0;
-        });
+        // Only keep items with real event dates, filter out government stuff, filter out past events
+        const now = new Date();
+        const events = allItems
+          .filter(item => item.eventDate && !isNaN(item.eventDate))
+          .filter(item => item.eventDate >= now)
+          .filter(item => !isGovernmentContent(item.title, item.description))
+          .sort((a, b) => a.eventDate - b.eventDate);
         
-        if (allItems.length === 0) {
-          contentEl.innerHTML = '<div class="error">No events loaded. Feeds may be unavailable or blocked.</div>';
+        contentEl.className = '';
+        
+        if (events.length === 0) {
+          contentEl.innerHTML = `
+            <div class="empty-state">
+              <h3>No upcoming events</h3>
+              <p>Loaded ${allItems.length} items but none are upcoming family events. Time to add more sources.</p>
+            </div>
+          `;
           return;
         }
         
-        contentEl.className = '';
-        contentEl.innerHTML = `
-          <div class="section-header">
-            <h2>Latest updates</h2>
-            <span class="count">${allItems.length} items</span>
-          </div>
+        // Group by day
+        const byDay = {};
+        events.forEach(event => {
+          const day = dayGroupLabel(event.eventDate);
+          if (!byDay[day]) byDay[day] = [];
+          byDay[day].push(event);
+        });
+        
+        const daysHtml = Object.entries(byDay).map(([day, dayEvents]) => `
+          <div class="day-header">${day}</div>
           <div class="events">
-            ${allItems.map(item => {
-              const whenLine = item.eventDate ? formatEventDateTime(item.eventDate) : '';
-              const desc = cleanDescription(item.description);
-              const timeLabel = item.eventDate ? '' : timeAgo(item.date);
+            ${dayEvents.map(event => {
+              const desc = cleanDescription(event.description);
               return `
-                <a class="event-card" href="${item.link}" target="_blank" rel="noopener">
-                  <div class="event-title">${item.title}</div>
-                  ${whenLine ? `<div class="event-when">📅 ${whenLine}</div>` : ''}
+                <a class="event-card" href="${event.link}" target="_blank" rel="noopener">
+                  <div class="event-time">${formatTime(event.eventDate)}</div>
+                  <div class="event-title">${event.title}</div>
                   ${desc ? `<div class="event-description">${desc}</div>` : ''}
                   <div class="event-meta">
-                    <span class="tag tag-${item.tag}">${item.source}</span>
-                    ${timeLabel ? `<span>${timeLabel}</span>` : ''}
+                    <span class="tag tag-${event.tag}">${event.source}</span>
                   </div>
                 </a>
               `;
             }).join('')}
           </div>
+        `).join('');
+        
+        contentEl.innerHTML = `
+          <div class="stats">${events.length} upcoming events</div>
+          ${daysHtml}
         `;
       } catch (err) {
         contentEl.innerHTML = `<div class="error">Something went wrong loading events.</div>`;
